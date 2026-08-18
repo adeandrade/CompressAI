@@ -36,6 +36,7 @@ import torch.nn.functional as F
 from compressai.ans import BufferedRansEncoder, RansDecoder
 from compressai.entropy_models import EntropyBottleneck, GaussianConditional
 from compressai.layers import GDN, MaskedConv2d
+from compressai.ops import ops
 from compressai.registry import register_model
 
 from .base import (
@@ -537,9 +538,7 @@ class JointAutoregressiveHierarchicalPriors(MeanScaleHyperprior):
         z_hat, z_likelihoods = self.entropy_bottleneck(z)
         params = self.h_s(z_hat)
 
-        y_hat = self.gaussian_conditional.quantize(
-            y, "noise" if self.training else "dequantize"
-        )
+        y_hat = ops.quantize_ste(y)
         ctx_params = self.context_prediction(y_hat)
         gaussian_params = self.entropy_parameters(
             torch.cat((params, ctx_params), dim=1)

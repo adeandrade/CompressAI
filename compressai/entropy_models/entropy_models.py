@@ -40,7 +40,7 @@ import torch.nn.functional as F
 from torch import Tensor
 
 from compressai._CXX import pmf_to_quantized_cdf as _pmf_to_quantized_cdf
-from compressai.ops import LowerBound
+from compressai.ops import LowerBound, ops
 
 
 class _EntropyCoder:
@@ -484,9 +484,7 @@ class EntropyBottleneck(EntropyModel):
         values = x.reshape(x.size(0), 1, -1)
 
         # Add noise or quantize
-        outputs = self.quantize(
-            values, "noise" if training else "dequantize", self._get_medians()
-        )
+        outputs = ops.quantize_ste(values)
 
         if not torch.jit.is_scripting():
             likelihood, _, _ = self._likelihood(outputs)
@@ -673,7 +671,7 @@ class GaussianConditional(EntropyModel):
         half = float(0.5)
 
         if means is not None:
-            values = inputs - means
+            values = ops.quantize_ste(inputs - means)
         else:
             values = inputs
 
@@ -693,13 +691,12 @@ class GaussianConditional(EntropyModel):
         means: Optional[Tensor] = None,
         training: Optional[bool] = None,
     ) -> Tuple[Tensor, Tensor]:
-        if training is None:
-            training = self.training
-        outputs = self.quantize(inputs, "noise" if training else "dequantize", means)
-        likelihood = self._likelihood(outputs, scales, means)
+        likelihood = self._likelihood(inputs, scales, means)
+
         if self.use_likelihood_bound:
             likelihood = self.likelihood_lower_bound(likelihood)
-        return outputs, likelihood
+
+        return inputs, likelihood
 
     def build_indexes(self, scales: Tensor) -> Tensor:
         scales = self.lower_bound_scale(scales)
